@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的分页相册</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            transition: background 0.3s ease, color 0.3s ease;
+        }
+        /* 浅色模式 */
+        :root {
+            --bg: linear-gradient(135deg, #f5f7fa 0%, #e4eaf5 100%);
+            --card-bg: #fff;
+            --text: #333;
+            --page-text: #666;
+            --shadow: rgba(0, 0, 0, 0.08);
+            --shadow-hover: rgba(0, 0, 0, 0.15);
+        }
+        /* 暗黑模式 */
+        body.dark {
+            --bg: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+            --card-bg: #333;
+            --text: #fff;
+            --page-text: #ccc;
+            --shadow: rgba(0, 0, 0, 0.3);
+            --shadow-hover: rgba(0, 0, 0, 0.5);
+        }
+        body {
+            background: var(--bg);
+            padding: 30px 20px;
+            margin: 0;
+            min-height: 100vh;
+            color: var(--text);
+        }
+        /* 加载动画 */
+        .loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: var(--bg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 99999;
+        }
+        .loader {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #409eff;
+            border-top: 4px solid transparent;
+            border-radius: 50%;
+            animation: rotate 1s linear infinite;
+        }
+        @keyframes rotate {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* 标题 */
+        .title {
+            text-align: center;
+            font-size: 36px;
+            font-weight: 700;
+            background: linear-gradient(90deg, #409eff, #79bbff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            margin-bottom: 40px;
+            position: relative;
+        }
+        .title::after {
+            content: "";
+            width: 80px;
+            height: 4px;
+            background: linear-gradient(90deg, #409eff, #79bbff);
+            border-radius: 2px;
+            position: absolute;
+            bottom: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        /* 暗黑模式按钮 */
+        .dark-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: #409eff;
+            color: #fff;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            z-index: 999;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        /* 相册容器 */
+        .album {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            grid-template-rows: repeat(2, 1fr);
+            gap: 24px;
+            width: 98vw;
+            max-width: 1300px;
+            margin: 0 auto 50px;
+            min-height: 75vh;
+            padding: 10px;
+        }
+        /* 照片卡片 */
+        .photo-item {
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 8px 20px var(--shadow);
+            transition: all 0.3s ease;
+            width: 100%;
+            height: 100%;
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            background: var(--card-bg);
+            cursor: pointer;
+            position: relative;
+        }
+        .photo-item:hover {
+            transform: translateY(-6px) scale(1.02);
+            box-shadow: 0 12px 30px var(--shadow-hover);
+            border-color: #409eff;
+        }
+        /* 悬停显示自定义名称 */
+        .photo-name {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 10px 14px;
+            background: rgba(0,0,0,0.7);
+            color: #fff;
+            font-size: 15px;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .photo-item:hover .photo-name {
+            opacity: 1;
+        }
+        /* 图片 */
+        .photo-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            transition: all 0.3s ease;
+        }
+        .photo-item:hover img {
+            transform: scale(1.05);
+        }
+        /* 分享提示条 */
+        .share-bar {
+            text-align: center;
+            margin-bottom: 30px;
+            color: var(--page-text);
+            font-size: 14px;
+        }
+        .share-bar code {
+            background: rgba(64,158,255,0.1);
+            color: #409eff;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+        /* 分页 */
+        .pagination {
+            text-align: center;
+            margin-top: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+        }
+        .pagination button {
+            padding: 14px 36px;
+            border: none;
+            border-radius: 50px;
+            background: linear-gradient(90deg, #409eff, #79bbff);
+            color: white;
+            font-size: 18px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 10px rgba(64, 158, 255, 0.2);
+        }
+        .pagination button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(64, 158, 255, 0.3);
+        }
+        .pagination button:disabled {
+            background: #dcdfe6;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        .page-info {
+            font-size: 16px;
+            color: var(--page-text);
+            font-weight: 500;
+            min-width: 100px;
+        }
+        /* 返回顶部按钮 */
+        .back-top {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: #409eff;
+            color: #fff;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            z-index: 999;
+        }
+        .back-top.show {
+            opacity: 1;
+            visibility: visible;
+        }
+        /* 预览模态框 */
+        .preview-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .preview-modal.show {
+            display: flex;
+            opacity: 1;
+        }
+        .preview-img {
+            max-width: 90%;
+            max-height: 90%;
+            border-radius: 8px;
+            box-shadow: 0 0 40px rgba(255, 255, 255, 0.2);
+            object-fit: contain;
+            transition: transform 0.3s ease;
+        }
+        .preview-img.zoom {
+            transform: scale(1.5);
+        }
+        /* 预览控制按钮 */
+        .preview-close, .preview-prev, .preview-next, .preview-download {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: none;
+        }
+        .preview-close:hover, .preview-prev:hover, .preview-next:hover, .preview-download:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        .preview-close { top: 30px; right: 30px; }
+        .preview-prev { left: 30px; top: 50%; transform: translateY(-50%); }
+        .preview-next { right: 30px; top: 50%; transform: translateY(-50%); }
+        .preview-download { bottom: 30px; right: 30px; font-size: 20px; }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .album {
+                grid-template-columns: 1fr;
+                grid-template-rows: repeat(4, 1fr);
+                min-height: 70vh;
+                gap: 20px;
+            }
+            .title { font-size: 28px; }
+            .pagination button { padding: 12px 28px; font-size: 16px; }
+            .preview-prev, .preview-next { width: 40px; height: 40px; font-size: 20px; }
+        }
+        @media (max-width: 480px) {
+            .pagination { flex-direction: column; gap: 15px; }
+            .preview-close, .preview-download { width: 40px; height: 40px; font-size: 20px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- 加载动画 -->
+    <div class="loading" id="loading"><div class="loader"></div></div>
+    <!-- 暗黑模式按钮 -->
+    <button class="dark-toggle" id="darkToggle">🌙</button>
+    <!-- 返回顶部 -->
+    <button class="back-top" id="backTop">↑</button>
+
+    <h1 class="title">我的个人相册</h1>
+    <div class="share-bar">📁 分享方式：将整个 <code>my-album</code> 文件夹打包发送，或上传至服务器/网盘即可在线浏览</div>
+    <div class="album" id="album"></div>
+
+    <div class="pagination">
+        <button id="prev">上一页</button>
+        <span class="page-info" id="pageInfo">第1页/共0页</span>
+        <button id="next">下一页</button>
+    </div>
+
+    <!-- 预览模态框 -->
+    <div class="preview-modal" id="previewModal">
+        <button class="preview-close" id="previewClose">×</button>
+        <button class="preview-prev" id="previewPrev">←</button>
+        <button class="preview-next" id="previewNext">→</button>
+        <button class="preview-download" id="previewDownload" title="下载图片">⬇</button>
+        <img src="" alt="预览图片" class="preview-img" id="previewImg">
+    </div>
+
+    <script>
+        // ===================== 核心：自定义照片名称 =====================
+        // 格式：{ src: "图片文件名", name: "你想显示的自定义名称" }
+        const photos = [
+            { src: "1.jpg", name: "云水涧" },
+            { src: "2.jpg", name: "云龙湖" },
+            { src: "3.jpg", name: "钟山秋景" },
+            { src: "5.jpg", name: "玄武湖" },
+            { src: "6.jpg", name: "东湖日出" },
+            { src: "7.jpg", name: "傅家边" }
+        ];
+
+        const pageSize = 4;
+        let currentPage = 1;
+        let currentPreviewIndex = 0;
+        const totalPage = Math.ceil(photos.length / pageSize);
+
+        // DOM
+        const album = document.getElementById('album');
+        const prevBtn = document.getElementById('prev');
+        const nextBtn = document.getElementById('next');
+        const pageInfo = document.getElementById('pageInfo');
+        const loading = document.getElementById('loading');
+        const darkToggle = document.getElementById('darkToggle');
+        const backTop = document.getElementById('backTop');
+        const previewModal = document.getElementById('previewModal');
+        const previewImg = document.getElementById('previewImg');
+        const previewClose = document.getElementById('previewClose');
+        const previewPrev = document.getElementById('previewPrev');
+        const previewNext = document.getElementById('previewNext');
+        const previewDownload = document.getElementById('previewDownload');
+
+        // 关闭加载动画
+        window.addEventListener('load', () => loading.style.display = 'none');
+
+        // 暗黑模式切换
+        darkToggle.addEventListener('click', () => {
+            document.body.classList.toggle('dark');
+            darkToggle.textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+        });
+
+        // 返回顶部
+        window.addEventListener('scroll', () => {
+            backTop.classList.toggle('show', window.scrollY > 300);
+        });
+        backTop.addEventListener('click', () => window.scrollTo({top:0, behavior:'smooth'}));
+
+        // 打开预览
+        function openPreview(index) {
+            currentPreviewIndex = index;
+            previewImg.src = photos[index].src;
+            previewModal.classList.add('show');
+            document.body.style.overflow = 'hidden';
+        }
+
+        // 关闭预览
+        function closePreview() {
+            previewModal.classList.remove('show');
+            previewImg.classList.remove('zoom');
+            document.body.style.overflow = 'auto';
+        }
+
+        // 预览切换上一张/下一张
+        function switchPreview(direction) {
+            currentPreviewIndex += direction;
+            if(currentPreviewIndex < 0) currentPreviewIndex = photos.length -1;
+            if(currentPreviewIndex >= photos.length) currentPreviewIndex = 0;
+            previewImg.src = photos[currentPreviewIndex].src;
+        }
+
+        // 下载图片
+        function downloadImage() {
+            const a = document.createElement('a');
+            a.href = photos[currentPreviewIndex].src;
+            a.download = `${photos[currentPreviewIndex].name}.jpg`; // 下载也用自定义名
+            a.click();
+        }
+
+        // 双击缩放
+        previewImg.addEventListener('dblclick', () => {
+            previewImg.classList.toggle('zoom');
+        });
+
+        // 渲染照片
+        function renderPhotos() {
+            album.innerHTML = '';
+            const start = (currentPage -1) * pageSize;
+            const end = start + pageSize;
+            const currentPhotos = photos.slice(start, end);
+
+            currentPhotos.forEach((photo, index) => {
+                const div = document.createElement('div');
+                div.className = 'photo-item';
+                const globalIndex = start + index;
+                div.innerHTML = `
+                    <img src="${photo.src}" alt="${photo.name}" loading="lazy" onerror="this.parentElement.style.display='none'">
+                    <div class="photo-name">${photo.name}</div>
+                `;
+                div.onclick = () => openPreview(globalIndex);
+                album.appendChild(div);
+            });
+
+            prevBtn.disabled = currentPage ===1;
+            nextBtn.disabled = end >= photos.length;
+            pageInfo.textContent = `第${currentPage}页/共${totalPage}页`;
+        }
+
+        // 事件绑定
+        previewClose.onclick = closePreview;
+        previewPrev.onclick = () => switchPreview(-1);
+        previewNext.onclick = () => switchPreview(1);
+        previewDownload.onclick = downloadImage;
+        previewModal.onclick = (e) => e.target === previewModal && closePreview();
+
+        // 键盘快捷键
+        document.addEventListener('keydown', (e) => {
+            if(previewModal.classList.contains('show')){
+                if(e.key === 'ArrowLeft') switchPreview(-1);
+                if(e.key === 'ArrowRight') switchPreview(1);
+                if(e.key === 'Escape') closePreview();
+            } else {
+                if(e.key === 'ArrowLeft' && currentPage >1) { currentPage--; renderPhotos(); }
+                if(e.key === 'ArrowRight' && currentPage < totalPage) { currentPage++; renderPhotos(); }
+            }
+        });
+
+        // 分页
+        prevBtn.addEventListener('click', () => { currentPage--; renderPhotos(); });
+        nextBtn.addEventListener('click', () => { currentPage++; renderPhotos(); });
+
+        // 初始化
+        renderPhotos();
+    </script>
+</body>
+</html>
